@@ -79,8 +79,14 @@ public class OrderServiceImpl {
 
     @Transactional
     public OrderResponse removeItem(Long bookingId, Long itemId) {
+        OrderSession session = getOpenSession(bookingId);
         OrderItem orderItem = orderItemRepository.findById(itemId)
                 .orElseThrow(() -> new ResourceNotFoundException("OrderItem", itemId));
+
+        if (!orderItem.getOrderSession().getId().equals(session.getId())) {
+            throw new BusinessException("INVALID_ORDER_ITEM",
+                    "Order item does not belong to the open session of this booking");
+        }
 
         // Restore stock
         MenuItem menuItem = orderItem.getMenuItem();
@@ -93,8 +99,18 @@ public class OrderServiceImpl {
 
     @Transactional
     public OrderResponse updateItem(Long bookingId, Long itemId, int newQuantity) {
+        if (newQuantity <= 0) {
+            throw new BusinessException("INVALID_QUANTITY", "Quantity must be greater than 0");
+        }
+
+        OrderSession session = getOpenSession(bookingId);
         OrderItem orderItem = orderItemRepository.findById(itemId)
                 .orElseThrow(() -> new ResourceNotFoundException("OrderItem", itemId));
+
+        if (!orderItem.getOrderSession().getId().equals(session.getId())) {
+            throw new BusinessException("INVALID_ORDER_ITEM",
+                    "Order item does not belong to the open session of this booking");
+        }
 
         int diff = newQuantity - orderItem.getQuantity();
         MenuItem menuItem = orderItem.getMenuItem();
@@ -107,6 +123,10 @@ public class OrderServiceImpl {
         menuItemRepository.save(menuItem);
         orderItem.setQuantity(newQuantity);
         orderItemRepository.save(orderItem);
+
+        if (diff > 0 && menuItem.isLowStock()) {
+            notificationService.createLowStockAlert(menuItem.getName(), menuItem.getStockQuantity());
+        }
 
         return getOrder(bookingId);
     }

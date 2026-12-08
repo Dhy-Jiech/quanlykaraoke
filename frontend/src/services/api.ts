@@ -22,7 +22,7 @@ api.interceptors.request.use(
 
 // Response interceptor to handle token refresh
 api.interceptors.response.use(
-  (response) => response.data?.data || response.data,
+  (response) => (response.data && 'data' in response.data ? response.data.data : response.data),
   async (error) => {
     const originalRequest = error.config
     

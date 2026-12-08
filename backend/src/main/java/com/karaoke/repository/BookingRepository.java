@@ -34,4 +34,9 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     @Query("SELECT b FROM Booking b WHERE b.customer.id = :customerId ORDER BY b.createdAt DESC")
     Page<Booking> findByCustomerId(@Param("customerId") Long customerId, Pageable pageable);
+
+    @Query("SELECT COUNT(b) > 0 FROM Booking b WHERE b.room.id = :roomId AND b.status IN ('PENDING','ACTIVE') AND b.startTime < :endTime AND b.endTime > :startTime")
+    boolean existsOverlappingBooking(@Param("roomId") Long roomId,
+            @Param("startTime") LocalDateTime startTime,
+            @Param("endTime") LocalDateTime endTime);
 }

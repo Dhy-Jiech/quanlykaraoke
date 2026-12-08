@@ -31,7 +31,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain) throws ServletException, IOException {
         try {
             String token = getTokenFromRequest(request);
-            if (StringUtils.hasText(token) && tokenProvider.validateToken(token)) {
+            if (StringUtils.hasText(token) && tokenProvider.validateAccessToken(token)) {
                 // Check if token is blacklisted (logout)
                 boolean isBlacklisted = tokenCacheService.isAccessTokenBlacklisted(token);
                 if (isBlacklisted) {

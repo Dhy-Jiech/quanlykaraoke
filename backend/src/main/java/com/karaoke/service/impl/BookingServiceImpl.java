@@ -25,6 +25,8 @@ public class BookingServiceImpl {
     private final CustomerRepository customerRepository;
     private final StaffRepository staffRepository;
     private final OrderSessionRepository orderSessionRepository;
+    private final OrderItemRepository orderItemRepository;
+    private final MenuItemRepository menuItemRepository;
     private final NotificationService notificationService;
 
     public List<BookingResponse> getAll(String status) {
@@ -47,8 +49,11 @@ public class BookingServiceImpl {
         if (room.getStatus() != Room.RoomStatus.AVAILABLE) {
             throw new BusinessException("ROOM_NOT_AVAILABLE", "Room is not available for booking");
         }
-        if (req.getEndTime().isBefore(req.getStartTime())) {
+        if (!req.getEndTime().isAfter(req.getStartTime())) {
             throw new BusinessException("INVALID_TIME", "End time must be after start time");
+        }
+        if (bookingRepository.existsOverlappingBooking(room.getId(), req.getStartTime(), req.getEndTime())) {
+            throw new BusinessException("BOOKING_CONFLICT", "Room already has a booking in this time range");
         }
 
         Customer customer = null;
@@ -79,6 +84,9 @@ public class BookingServiceImpl {
         Booking booking = findOrThrow(id);
         if (booking.getStatus() != Booking.BookingStatus.PENDING) {
             throw new BusinessException("INVALID_STATUS", "Booking must be PENDING to check in");
+        }
+        if (booking.getRoom().getStatus() != Room.RoomStatus.AVAILABLE) {
+            throw new BusinessException("ROOM_NOT_AVAILABLE", "Room is not available for check-in");
         }
         booking.setStatus(Booking.BookingStatus.ACTIVE);
         booking.setStartTime(LocalDateTime.now());
@@ -124,7 +132,23 @@ public class BookingServiceImpl {
         if (booking.getStatus() == Booking.BookingStatus.COMPLETED) {
             throw new BusinessException("CANNOT_CANCEL", "Cannot cancel a completed booking");
         }
+        Booking.BookingStatus previousStatus = booking.getStatus();
         booking.setStatus(Booking.BookingStatus.CANCELLED);
+
+        if (previousStatus == Booking.BookingStatus.ACTIVE) {
+            orderSessionRepository.findByBookingIdAndStatus(id, OrderSession.SessionStatus.OPEN)
+                    .ifPresent(session -> {
+                        List<OrderItem> items = orderItemRepository.findByOrderSessionId(session.getId());
+                        for (OrderItem oi : items) {
+                            MenuItem menuItem = oi.getMenuItem();
+                            menuItem.setStockQuantity(menuItem.getStockQuantity() + oi.getQuantity());
+                            menuItemRepository.save(menuItem);
+                        }
+                        session.setStatus(OrderSession.SessionStatus.CLOSED);
+                        orderSessionRepository.save(session);
+                    });
+        }
+
         if (booking.getRoom().getStatus() == Room.RoomStatus.OCCUPIED) {
             booking.getRoom().setStatus(Room.RoomStatus.AVAILABLE);
             roomRepository.save(booking.getRoom());

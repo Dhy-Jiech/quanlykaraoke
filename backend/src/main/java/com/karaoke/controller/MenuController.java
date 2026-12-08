@@ -41,6 +41,8 @@ public class MenuController {
         List<MenuItem> items;
         if (categoryId != null && availableOnly != null) {
             items = menuItemRepository.findByCategoryIdAndIsAvailable(categoryId, availableOnly);
+        } else if (categoryId != null) {
+            items = menuItemRepository.findByCategoryId(categoryId);
         } else if (availableOnly != null) {
             items = menuItemRepository.findByIsAvailable(availableOnly);
         } else {

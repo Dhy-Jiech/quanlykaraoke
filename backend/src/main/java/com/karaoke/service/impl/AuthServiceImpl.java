@@ -15,7 +15,6 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
-import java.util.concurrent.TimeUnit;
 
 @Service
 @RequiredArgsConstructor
@@ -53,7 +52,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public AuthResponse refreshToken(RefreshTokenRequest request) {
         String refreshToken = request.getRefreshToken();
-        if (!tokenProvider.validateToken(refreshToken)) {
+        if (!tokenProvider.validateRefreshToken(refreshToken)) {
             throw new BusinessException("INVALID_TOKEN", "Invalid or expired refresh token");
         }
 
@@ -82,7 +81,7 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public void logout(String token) {
-        if (tokenProvider.validateToken(token)) {
+        if (tokenProvider.validateAccessToken(token)) {
             String username = tokenProvider.getUsernameFromToken(token);
             // Blacklist the access token
             tokenCacheService.blacklistAccessToken(token, tokenProvider.getAccessTokenExpiration());

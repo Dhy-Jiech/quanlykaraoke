@@ -44,7 +44,7 @@ const props = defineProps({
   }
 })
 
-const { durationText } = useBookingTimer(props.room.status === 'OCCUPIED' ? props.room.bookingStartTime : null)
+const { durationText } = useBookingTimer(() => (props.room.status === 'OCCUPIED' ? props.room.bookingStartTime : null))
 
 const statusSeverity = computed(() => {
   switch(props.room.status) {

@@ -1,20 +1,21 @@
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, watch, toValue, onMounted, onUnmounted, type MaybeRefOrGetter } from 'vue'
 import dayjs from 'dayjs'
 
-export function useBookingTimer(startTime: string | null) {
+export function useBookingTimer(startTime: MaybeRefOrGetter<string | null | undefined>) {
   const durationText = ref('00:00')
   const durationMinutes = ref(0)
   let timer: number | null = null
 
   const updateTimer = () => {
-    if (!startTime) {
+    const startVal = toValue(startTime)
+    if (!startVal) {
       durationText.value = '00:00'
       durationMinutes.value = 0
       return
     }
     
     const now = dayjs()
-    const start = dayjs(startTime)
+    const start = dayjs(startVal)
     const diffSeconds = now.diff(start, 'second')
     
     if (diffSeconds < 0) {
@@ -29,6 +30,8 @@ export function useBookingTimer(startTime: string | null) {
     durationMinutes.value = Math.floor(diffSeconds / 60)
     durationText.value = `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`
   }
+
+  watch(() => toValue(startTime), updateTimer, { immediate: true })
 
   onMounted(() => {
     updateTimer()

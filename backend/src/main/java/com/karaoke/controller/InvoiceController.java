@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/invoices")
@@ -21,6 +22,11 @@ public class InvoiceController {
 
     private final InvoiceServiceImpl invoiceService;
     private final InvoicePdfGenerator pdfGenerator;
+
+    @GetMapping
+    public ResponseEntity<ApiResponse<List<InvoiceResponse>>> getAll() {
+        return ResponseEntity.ok(ApiResponse.ok(invoiceService.getAll()));
+    }
 
     @GetMapping("/{bookingId}/preview")
     public ResponseEntity<ApiResponse<InvoiceResponse>> preview(@PathVariable Long bookingId) {

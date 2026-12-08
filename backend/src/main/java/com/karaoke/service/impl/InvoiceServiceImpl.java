@@ -16,13 +16,16 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 public class InvoiceServiceImpl {
 
     private final BookingRepository bookingRepository;
+    private final RoomRepository roomRepository;
     private final InvoiceRepository invoiceRepository;
     private final OrderItemRepository orderItemRepository;
     private final OrderSessionRepository orderSessionRepository;
@@ -103,12 +106,33 @@ public class InvoiceServiceImpl {
 
         invoiceRepository.save(invoice);
 
+        // Ensure active booking is checked out and room transitions to CLEANING upon payment
+        if (booking.getStatus() == Booking.BookingStatus.ACTIVE) {
+            booking.setActualEndTime(LocalDateTime.now());
+            booking.setStatus(Booking.BookingStatus.COMPLETED);
+            booking.getRoom().setStatus(Room.RoomStatus.CLEANING);
+            roomRepository.save(booking.getRoom());
+            bookingRepository.save(booking);
+
+            orderSessionRepository.findByBookingIdAndStatus(bookingId, OrderSession.SessionStatus.OPEN)
+                    .ifPresent(s -> {
+                        s.setStatus(OrderSession.SessionStatus.CLOSED);
+                        orderSessionRepository.save(s);
+                    });
+        }
+
         // Add loyalty points to customer
         if (booking.getCustomer() != null) {
             customerService.addLoyaltyPoints(booking.getCustomer().getId(), total);
         }
 
         return toResponse(invoice);
+    }
+
+    public List<InvoiceResponse> getAll() {
+        return invoiceRepository.findAll().stream()
+                .map(this::toResponse)
+                .collect(Collectors.toList());
     }
 
     public InvoiceResponse getByBookingId(Long bookingId) {
@@ -135,14 +159,23 @@ public class InvoiceServiceImpl {
         BigDecimal roomCharge = calculateRoomCharge(booking);
         BigDecimal foodCharge = calculateFoodCharge(booking.getId());
         BigDecimal subtotal = roomCharge.add(foodCharge);
-        BigDecimal tax = subtotal.multiply(BigDecimal.valueOf(vatRate)).setScale(0, RoundingMode.HALF_UP);
-        BigDecimal total = subtotal.add(tax);
+
+        BigDecimal loyaltyDiscount = BigDecimal.ZERO;
+        if (booking.getCustomer() != null) {
+            double rate = booking.getCustomer().getMembershipTier().getDiscountRate();
+            loyaltyDiscount = subtotal.multiply(BigDecimal.valueOf(rate));
+        }
+
+        BigDecimal afterDiscount = subtotal.subtract(loyaltyDiscount).max(BigDecimal.ZERO);
+        BigDecimal tax = afterDiscount.multiply(BigDecimal.valueOf(vatRate)).setScale(0, RoundingMode.HALF_UP);
+        BigDecimal total = afterDiscount.add(tax);
 
         return InvoiceResponse.builder()
                 .bookingId(booking.getId())
                 .roomCharge(roomCharge)
                 .foodCharge(foodCharge)
-                .discountAmount(BigDecimal.ZERO)
+                .discountAmount(loyaltyDiscount)
+                .loyaltyDiscount(loyaltyDiscount)
                 .taxAmount(tax)
                 .totalAmount(total)
                 .paymentStatus(Invoice.PaymentStatus.PENDING)

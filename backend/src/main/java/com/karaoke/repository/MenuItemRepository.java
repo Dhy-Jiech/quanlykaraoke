@@ -14,6 +14,8 @@ import java.util.List;
 public interface MenuItemRepository extends JpaRepository<MenuItem, Long> {
     List<MenuItem> findByCategoryIdAndIsAvailable(Long categoryId, Boolean isAvailable);
 
+    List<MenuItem> findByCategoryId(Long categoryId);
+
     List<MenuItem> findByIsAvailable(Boolean isAvailable);
 
     @Query("SELECT m FROM MenuItem m WHERE m.stockQuantity <= m.lowStockThreshold AND m.isAvailable = true")
